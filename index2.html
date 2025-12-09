@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>火柴人格鬥核心引擎 - AI 對戰版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        body {
+            background-color: #202020;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Press Start 2P', cursive;
+            overflow: hidden;
+            flex-direction: column;
+        }
+
+        .game-area-wrapper {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .game-container {
+            position: relative;
+            display: inline-block;
+            box-shadow: 0 0 30px rgba(0,0,0,0.9);
+            border: 4px solid #f97316; /* 橙色邊框，更具街機感 */
+            background-color: #1a1a1a;
+        }
+
+        /* 遊戲介面 UI */
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            flex-direction: column;
+            padding: 10px 20px;
+            pointer-events: none;
+        }
+
+        /* 血條容器 */
+        .health-bar-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            width: 100%;
+        }
+
+        .bar-group {
+            width: 45%;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .health-box {
+            position: relative;
+            height: 25px;
+            width: 100%;
+            background-color: #444; 
+            border: 2px solid white;
+            box-shadow: 0 0 5px rgba(255, 255, 255, 0.5);
+        }
+
+        .mana-box {
+            position: relative;
+            height: 15px;
+            width: 100%;
+            background-color: #333;
+            border: 1px solid #7c3aed;
+        }
+
+        .health-fill {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            background: #ef4444; /* 紅色血條 */
+            transition: width 0.3s ease;
+        }
+        
+        .mana-fill {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            background: #3b82f6; /* 藍色法力條 */
+            transition: width 0.1s ease;
+        }
+
+        /* 玩家 2 血條/法力條從右往左 */
+        .bar-group:nth-child(3) .health-fill, 
+        .bar-group:nth-child(3) .mana-fill {
+            right: 0; 
+            left: auto;
+        }
+
+        /* 倒數計時 */
+        .timer-box {
+            background: #fde047;
+            color: #1a1a1a;
+            width: 60px;
+            height: 40px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 16px;
+            border: 3px solid #000;
+        }
+
+        /* 結束訊息或主選單樣式 */
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            z-index: 20;
+            color: #fde047;
+            font-size: 24px;
+            flex-direction: column;
+            pointer-events: auto;
+        }
+
+        /* 主選單專屬樣式 */
+        #mainMenu h1 {
+            font-size: 3rem;
+            margin-bottom: 2rem;
+            color: #f97316;
+            text-shadow: 5px 5px 0 #000;
+        }
+
+        #mainMenu button {
+            transition: all 0.1s ease;
+            box-shadow: 0 5px 0 #000;
+        }
+
+        #mainMenu button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 7px 0 #000;
+        }
+
+        #mainMenu button:active {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 #000;
+        }
+
+        canvas {
+            background: linear-gradient(to bottom, #101010 0%, #303030 100%);
+        }
+
+        /* 技能列表樣式 */
+        .skill-list-container {
+            max-height: 500px; /* 最大高度 */
+            overflow-y: auto;
+            pointer-events: auto;
+            transition: max-height 0.3s ease-in-out;
+        }
+
+        /* 隱藏時的高度設置 */
+        .skill-list-container.hidden {
+            max-height: 0;
+            padding: 0;
+            margin-top: 0;
+            opacity: 0;
+        }
+
+        /* 技能項目的樣式 */
+        .skill-item {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 5px;
+        }
+
+        /* 按鍵提示樣式 */
+        .key-hint {
+            display: inline-block;
+            background-color: #4a4a4a;
+            color: #fde047;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-size: 0.75rem;
+            margin-right: 5px;
+            border: 1px solid #7c3aed;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-area-wrapper">
+        <div class="game-container">
+            
+            <!-- 主選單介面 -->
+            <div id="mainMenu" class="overlay">
+                <h1>火柴人格鬥</h1>
+                
+                <div class="mb-8">
+                    <h2 class="text-xl text-white mb-4">選擇模式</h2>
+                    <button 
+                        class="px-8 py-3 bg-green-500 text-black font-bold rounded-lg mr-4" 
+                        onclick="setGameMode(false, 'normal')">
+                        P1 vs P2 (雙人模式)
+                    </button>
+                    <button 
+                        class="px-8 py-3 bg-blue-500 text-white font-bold rounded-lg" 
+                        onclick="showDifficultyMenu()">
+                        P1 vs CPU (單人模式)
+                    </button>
+                </div>
+
+                <div id="difficultyMenu" class="hidden">
+                    <h2 class="text-xl text-white mb-4">選擇電腦難度</h2>
+                    <div class="flex space-x-4">
+                        <button 
+                            class="px-6 py-2 bg-yellow-600 text-black font-bold rounded-lg text-lg" 
+                            onclick="startGame(true, 'easy')">
+                            簡單
+                        </button>
+                        <button 
+                            class="px-6 py-2 bg-orange-600 text-white font-bold rounded-lg text-lg" 
+                            onclick="startGame(true, 'medium')">
+                            普通
+                        </button>
+                        <button 
+                            class="px-6 py-2 bg-red-600 text-white font-bold rounded-lg text-lg" 
+                            onclick="startGame(true, 'hard')">
+                            困難
+                        </button>
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- UI 層 -->
+            <div class="ui-layer">
+                <div class="health-bar-container">
+                    
+                    <!-- 玩家 1 狀態條 -->
+                    <div class="bar-group">
+                        <div class="health-box">
+                            <div id="playerHealth" class="health-fill"></div>
+                        </div>
+                        <div class="mana-box">
+                            <div id="playerMana" class="mana-fill"></div>
+                        </div>
+                    </div>
+
+                    <!-- 計時器 -->
+                    <div class="timer-box" id="timer">60</div>
+                    
+                    <!-- 玩家 2 狀態條 -->
+                    <div class="bar-group" style="align-items: flex-end;">
+                        <div class="health-box">
+                            <div id="enemyHealth" class="health-fill"></div>
+                        </div>
+                        <div class="mana-box">
+                            <div id="enemyMana" class="mana-fill"></div>
+                        </div>
+                    </div>
+                </div>
+                <!-- 結束訊息與重啟按鈕 -->
+                <div id="displayText" class="overlay" style="display: none; background-color: rgba(0, 0, 0, 0.7);">
+                    <span id="endGameMessage">平手</span>
+                    <button id="backToMenuButton" class="mt-4 px-6 py-2 bg-yellow-500 text-black font-bold text-sm rounded-full pointer-events-auto hover:bg-yellow-400 active:scale-95 transition" onclick="resetAndShowMenu()">返回主選單</button>
+                </div>
+            </div>
+            
+            <canvas id="gameCanvas" width="1024" height="576"></canvas>
+        </div>
+
+        <!-- 技能列表開關按鈕 -->
+        <button 
+            id="toggleSkillsButton" 
+            class="mt-4 px-6 py-2 bg-blue-600 text-white font-bold text-sm rounded-lg hover:bg-blue-500 transition active:scale-95" 
+            onclick="toggleSkills()">
+            顯示技能列表
+        </button>
+
+        <!-- 技能列表介面 -->
+        <div id="skillList" class="skill-list-container hidden w-full max-w-4xl mt-4 p-5 bg-gray-800 rounded-xl shadow-2xl text-white text-xs opacity-0">
+            <h2 class="text-xl text-yellow-400 mb-4 text-center">招式表 (COMMAND LIST)</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- 玩家 1 招式 -->
+                <div>
+                    <h3 class="text-lg font-bold text-blue-400 mb-3 border-b border-blue-400 pb-1">PLAYER 1 (藍色)</h3>
+                    <div class="space-y-3">
+                        <div class="skill-item bg-gray-700/50">
+                            <span class="text-yellow-300">移動</span>
+                            <span><span class="key-hint">A</span> 向左 | <span class="key-hint">D</span> 向右 | <span class="key-hint">W</span> 跳躍</span>
+                        </div>
+                        <div class="skill-item bg-gray-700/50">
+                            <span class="text-yellow-300">輕擊 (Light)</span>
+                            <span><span class="key-hint">空白鍵</span></span>
+                        </div>
+                        <div class="skill-item bg-gray-700/50">
+                            <span class="text-yellow-300">重擊 (Heavy)</span>
+                            <span><span class="key-hint">C</span></span>
+                        </div>
+                        <div class="skill-item bg-gray-700/50">
+                            <span class="text-yellow-300">上勾拳發射器</span>
+                            <span><span class="key-hint">A/D</span> + <span class="key-hint">C</span> (地面)</span>
+                        </div>
+                        <div class="skill-item bg-gray-700/50">
+                            <span class="text-yellow-300">閃避 (Dodge)</span>
+                            <span><span class="key-hint">Z</span> (消耗 10 魔力)</span>
+                        </div>
+                        <div class="skill-item bg-gray-700/50">
+                            <span class="text-yellow-300">大招 (Special)</span>
+                            <span><span class="key-hint">V</span> (消耗 50 魔力)</span>
+                        </div>
+                        <div class="skill-item bg-red-800/50 border border-red-500">
+                            <span class="text-red-300 font-bold">空中終結技 (Air Finisher)</span>
+                            <span><span class="key-hint">V</span> (對手在空中時)</span>
+                        </div>
+                        <div class="skill-item bg-green-800/50 border border-green-500">
+                            <span class="text-green-300 font-bold">地面連技 (Combo)</span>
+                            <span><span class="key-hint">空白鍵</span> → <span class="key-hint">C</span> (500ms 內)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 玩家 2 招式 (雙人模式) / 電腦招式 (單人模式) -->
+                <div>
+                    <h3 class="text-lg font-bold text-red-400 mb-3 border-b border-red-400 pb-1">PLAYER 2 (紅色)</h3>
+                    <div class="space-y-3">
+                        <div class="skill-item bg-gray-700/50">
+                            <span class="text-yellow-300">移動</span>
+                            <span><span class="key-hint">←</span> 向左 | <span class="key-hint">→</span> 向右 | <span class="key-hint">↑</span> 跳躍</span>
+                        </div>
+                        <div class="skill-item bg-gray-700/50">
+                            <span class="text-yellow-300">輕擊 (Light)</span>
+                            <span><span class="key-hint">Enter</span></span>
+                        </div>
+                        <div class="skill-item bg-gray-700/50">
+                            <span class="text-yellow-300">重擊 (Heavy)</span>
+                            <span><span class="key-hint">K</span></span>
+                        </div>
+                        <div class="skill-item bg-gray-700/50">
+                            <span class="text-yellow-300">上勾拳發射器</span>
+                            <span><span class="key-hint">←/→</span> + <span class="key-hint">K</span> (地面)</span>
+                        </div>
+                        <div class="skill-item bg-gray-700/50">
+                            <span class="text-yellow-300">閃避 (Dodge)</span>
+                            <span><span class="key-hint">.</span> (消耗 10 魔力)</span>
+                        </div>
+                        <div class="skill-item bg-gray-700/50">
+                            <span class="text-yellow-300">大招 (Special)</span>
+                            <span><span class="key-hint">L</span> (消耗 50 魔力)</span>
+                        </div>
+                        <div class="skill-item bg-red-800/50 border border-red-500">
+                            <span class="text-red-300 font-bold">空中終結技 (Air Finisher)</span>
+                            <span><span class="key-hint">L</span> (對手在空中時)</span>
+                        </div>
+                        <div class="skill-item bg-green-800/50 border border-green-500">
+                            <span class="text-green-300 font-bold">地面連技 (Combo)</span>
+                            <span><span class="key-hint">Enter</span> → <span class="key-hint">K</span> (500ms 內)</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <p class="mt-4 text-center text-gray-400">所有動作皆有冷卻或魔力消耗，請謹慎使用。</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.querySelector('canvas');
+        const c = canvas.getContext('2d');
+
+        canvas.width = 1024;
+        canvas.height = 576;
+
+        const gravity = 0.7;
+
+        // 遊戲狀態與設定
+        let gameRunning = false;
+        let isCpuMode = false;
+        let cpuDifficulty = 'easy'; // 'easy', 'medium', 'hard'
+
+        // 攻擊類型常數
+        const ATTACK_TYPE = {
+            LIGHT: 'light',
+            HEAVY: 'heavy',
+            SPECIAL: 'special',
+            LAUNCHER: 'launcher',
+            AIR_FINISHER: 'air_finisher', 
+            DODGE: 'dodge'
+        };
+
+        // 全局特效容器
+        let effects = [];
+        let timer = 60;
+        let timerId;
+        let gameEnded = false;
+        
+        // --- 遊戲菜單與狀態控制 ---
+
+        function showDifficultyMenu() {
+            document.getElementById('difficultyMenu').classList.remove('hidden');
+        }
+
+        window.setGameMode = function(isCPU, difficulty) {
+            // 雙人模式 (P1 vs P2)
+            if (!isCPU) {
+                 startGame(false, 'normal');
+                 return;
+            }
+            // 單人模式 (P1 vs CPU) - 應由難度按鈕呼叫 startGame
+        }
+
+        window.startGame = function(isCPU, difficulty) {
+            // 重設所有狀態
+            resetGameObjects();
+
+            isCpuMode = isCPU;
+            cpuDifficulty = difficulty;
+            
+            // 設定電腦 AI 屬性
+            enemy.isCPU = isCPU;
+            enemy.cpuDifficulty = difficulty;
+
+            // 隱藏選單
+            document.getElementById('mainMenu').style.display = 'none';
+            
+            // 啟動遊戲
+            gameRunning = true;
+            decreaseTimer();
+            if (!animationFrameId) {
+                animate(); // 如果動畫還沒開始，則開始
+            }
+        }
+
+        function resetAndShowMenu() {
+            // 停止動畫和計時器
+            if (timerId) clearTimeout(timerId);
+            gameRunning = false;
+            gameEnded = false;
+            
+            // 顯示主選單
+            document.getElementById('mainMenu').style.display = 'flex';
+            document.getElementById('displayText').style.display = 'none';
+            document.getElementById('difficultyMenu').classList.add('hidden'); // 隱藏難度選單
+        }
+
+
+        // --- 技能列表開關函數 ---
+        window.toggleSkills = function() {
+            const skillList = document.getElementById('skillList');
+            const button = document.getElementById('toggleSkillsButton');
+            const isHidden = skillList.classList.toggle('hidden');
+            
+            if (isHidden) {
+                button.textContent = '顯示技能列表';
+                skillList.classList.add('opacity-0');
+            } else {
+                button.textContent = '隱藏技能列表';
+                skillList.classList.remove('opacity-0');
+            }
+        }
+
+
+        // --- 特效類別 (Effect Class) (略，與前版相同) ---
+        class Effect {
+            constructor({ position, type, color, facing, duration = 30 }) {
+                this.position = { x: position.x, y: position.y };
+                this.type = type;
+                this.color = color;
+                this.facing = facing;
+                this.life = duration; 
+                this.maxLife = duration;
+            }
+
+            draw() {
+                c.save();
+                const progress = 1 - (this.life / this.maxLife); 
+                const alpha = this.life / this.maxLife; 
+
+                switch (this.type) {
+                    case ATTACK_TYPE.LIGHT:
+                        c.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+                        c.shadowBlur = 5;
+                        c.shadowColor = 'white';
+                        for (let i = 0; i < 3; i++) {
+                            const size = 5 + progress * 10;
+                            const offset = (this.facing === 'right' ? 1 : -1) * 20 * i;
+                            c.fillRect(
+                                this.position.x + offset, 
+                                this.position.y + Math.sin(progress * Math.PI * 2) * 5 * i, 
+                                size, 
+                                size
+                            );
+                        }
+                        break;
+
+                    case ATTACK_TYPE.HEAVY:
+                        c.fillStyle = `rgba(255, 100, 0, ${alpha * 0.8})`; 
+                        c.shadowBlur = 15;
+                        c.shadowColor = `rgba(255, 165, 0, ${alpha})`;
+                        const heavyWidth = 100 * progress + 20;
+                        const heavyHeight = 30 * alpha;
+                        const heavyX = this.position.x + (this.facing === 'right' ? 0 : -heavyWidth);
+                        c.fillRect(heavyX, this.position.y + 70, heavyWidth, heavyHeight);
+                        break;
+                        
+                    case ATTACK_TYPE.LAUNCHER: 
+                        c.shadowBlur = 10;
+                        c.shadowColor = `rgba(0, 255, 0, ${alpha})`;
+                        for (let i = 0; i < 5; i++) {
+                            const rectHeight = 10;
+                            const rectWidth = 30 * (1 - progress);
+                            const currentY = this.position.y + 70 - progress * 100 - i * 10;
+                            c.fillStyle = `rgba(0, 255, 0, ${alpha * (1 - i * 0.15)})`;
+                            c.fillRect(this.position.x - rectWidth / 2, currentY, rectWidth, rectHeight);
+                        }
+                        break;
+
+                    case ATTACK_TYPE.SPECIAL:
+                    case ATTACK_TYPE.AIR_FINISHER:
+                        const radius = 50 + progress * 100;
+                        c.shadowBlur = 50;
+                        c.shadowColor = `rgba(0, 191, 255, ${alpha})`;
+                        c.fillStyle = `rgba(135, 206, 250, ${alpha * 0.5})`; 
+                        c.beginPath();
+                        c.arc(this.position.x, this.position.y, radius * 0.5, 0, Math.PI * 2);
+                        c.fill();
+                        c.shadowBlur = 10;
+                        c.shadowColor = `rgba(0, 191, 255, ${alpha * 0.5})`;
+                        c.strokeStyle = `rgba(0, 191, 255, ${alpha})`;
+                        c.lineWidth = 5 * (1 - progress);
+                        c.beginPath();
+                        c.arc(this.position.x, this.position.y, radius, 0, Math.PI * 2);
+                        c.stroke();
+                        break;
+                    
+                    case ATTACK_TYPE.DODGE:
+                        c.shadowBlur = 10;
+                        c.shadowColor = this.color;
+                        c.fillStyle = `rgba(255, 255, 255, ${alpha * 0.5})`;
+                        const dodgeWidth = 100 * (1 - progress);
+                        const dodgeHeight = 150;
+                        const dodgeX = this.position.x + (this.facing === 'right' ? -10 : -90); 
+                        c.fillRect(dodgeX, this.position.y, dodgeWidth, dodgeHeight);
+                        break;
+                }
+                c.restore();
+            }
+
+            update() {
+                this.draw();
+                this.life--;
+            }
+        }
+
+        // --- 核心類別: 角色 (Fighter) ---
+        class Fighter {
+            constructor({ position, velocity, color = 'red', name, isCPU = false }) {
+                this.initialPosition = { x: position.x, y: position.y };
+                this.position = position;
+                this.velocity = velocity;
+                this.width = 50;
+                this.height = 150;
+                this.lastKey; 
+                this.color = color;
+                this.name = name;
+                this.health = 100;
+                this.dead = false;
+                this.facing = 'right'; 
+                this.isAttacking = false;
+                this.isDodging = false;
+                this.isInvulnerable = false;
+                this.dodgeCooldown = 0;
+                this.currentAttackType = null;
+                this.mana = 0; 
+                this.maxMana = 100;
+                this.manaRegenRate = 0.1; 
+                this.comboWindow = 500; 
+                this.lastAttackTime = 0;
+                this.attackBox = {
+                    position: { x: this.position.x, y: this.position.y },
+                    offset: { x: 0, y: 0 },
+                    width: 100,
+                    height: 50
+                };
+
+                // AI 屬性
+                this.isCPU = isCPU;
+                this.cpuDifficulty = 'easy'; // 'easy', 'medium', 'hard'
+                this.cpuActionDelay = 0; // 電腦反應延遲計數器
+            }
+
+            draw() {
+                const x = this.position.x + this.width / 2;
+                const y = this.position.y;
+                const headRadius = 15;
+
+                c.save();
+                
+                if (this.isInvulnerable) {
+                    c.shadowBlur = 10;
+                    c.shadowColor = 'yellow';
+                    c.strokeStyle = 'yellow';
+                } else {
+                    c.strokeStyle = this.color;
+                }
+
+                c.fillStyle = this.color;
+                c.lineWidth = 6;
+                c.lineCap = 'round';
+
+                // 繪製火柴人本體
+                c.beginPath();
+                c.arc(x, y + headRadius, headRadius, 0, Math.PI * 2, true);
+                c.fill();
+                
+                c.beginPath();
+                c.moveTo(x, y + 2 * headRadius);
+                c.lineTo(x, y + this.height - 30);
+                c.stroke();
+                
+                c.beginPath();
+                c.moveTo(x, y + this.height - 30);
+                c.lineTo(x - 10, y + this.height);
+                c.moveTo(x, y + this.height - 30);
+                c.lineTo(x + 10, y + this.height);
+                c.stroke();
+
+                c.beginPath();
+                c.moveTo(x, y + 2 * headRadius + 10);
+                
+                if (this.isAttacking) {
+                    const punchLength = (this.currentAttackType === ATTACK_TYPE.SPECIAL || this.currentAttackType === ATTACK_TYPE.AIR_FINISHER) ? 100 : 60;
+                    const armX = this.facing === 'right' ? x + punchLength : x - punchLength;
+                    c.lineTo(armX, y + 2 * headRadius + 10);
+                    
+                    c.beginPath();
+                    c.arc(armX, y + 2 * headRadius + 10, 8, 0, Math.PI * 2, true);
+                    c.fill();
+                    
+                    if (this.currentAttackType === ATTACK_TYPE.SPECIAL || this.currentAttackType === ATTACK_TYPE.AIR_FINISHER) {
+                         c.shadowBlur = 20;
+                         c.shadowColor = 'cyan';
+                    }
+                } else {
+                    c.lineTo(x, y + 2 * headRadius + 10 + 40);
+                }
+                c.stroke();
+                
+                c.restore();
+            }
+
+            update() {
+                if (this.dead) return;
+
+                if (this.mana < this.maxMana) {
+                    this.mana += this.manaRegenRate;
+                }
+                if (this.mana > this.maxMana) {
+                    this.mana = this.maxMana;
+                }
+
+                if (this.dodgeCooldown > 0) {
+                    this.dodgeCooldown--;
+                }
+
+                this.draw();
+
+                this.attackBox.position.x = this.position.x + this.attackBox.offset.x;
+                this.attackBox.position.y = this.position.y + 40; 
+
+                this.position.x += this.velocity.x;
+                
+                if (!this.isDodging) {
+                    this.position.y += this.velocity.y;
+                }
+
+                const floorY = canvas.height - 50;
+                if (this.position.y + this.height + this.velocity.y >= floorY) {
+                    this.velocity.y = 0;
+                    this.position.y = floorY - this.height;
+                } else if (!this.isDodging) {
+                    this.velocity.y += gravity;
+                }
+
+                if (this.position.x < 0) this.position.x = 0;
+                if (this.position.x + this.width > canvas.width) this.position.x = canvas.width - this.width;
+            }
+
+            dodge() {
+                const manaCost = 10;
+                const dashDuration = 200; 
+                const invulDuration = 400; 
+                const cooldownFrames = 60; 
+
+                if (this.isDodging || this.dodgeCooldown > 0 || this.dead || this.mana < manaCost) return;
+                
+                this.mana -= manaCost;
+                
+                this.isDodging = true;
+                this.isInvulnerable = true;
+                this.dodgeCooldown = cooldownFrames;
+                
+                this.velocity.x = (this.facing === 'right' ? 1 : -1) * 15; 
+                
+                effects.push(new Effect({
+                    position: { x: this.position.x + this.width / 2, y: this.position.y + 75 },
+                    type: ATTACK_TYPE.DODGE,
+                    color: this.color,
+                    facing: this.facing,
+                    duration: 15
+                }));
+
+                setTimeout(() => {
+                    this.isDodging = false;
+                    this.velocity.x = 0;
+                }, dashDuration); 
+
+                setTimeout(() => {
+                    this.isInvulnerable = false;
+                }, invulDuration); 
+            }
+
+            attack(type, isCombo = false) {
+                if (this.isAttacking || this.dead || this.isDodging) return;
+
+                this.isAttacking = true;
+                this.currentAttackType = type;
+                let damage = 0;
+                let duration = 100;
+                let knockbackX = 0;
+                let knockbackY = 0;
+                let manaCost = 0;
+                
+                switch (type) {
+                    case ATTACK_TYPE.LIGHT: 
+                        this.attackBox.width = 80;
+                        damage = 10;
+                        duration = 150;
+                        knockbackX = 5;
+                        break;
+                    case ATTACK_TYPE.HEAVY: 
+                        this.attackBox.width = 120;
+                        damage = 20;
+                        duration = 300;
+                        knockbackX = 15;
+                        break;
+                    case ATTACK_TYPE.LAUNCHER: 
+                        this.attackBox.width = 80;
+                        damage = 15;
+                        duration = 200;
+                        knockbackX = 5;
+                        knockbackY = 25; 
+                        break;
+                    case ATTACK_TYPE.SPECIAL: 
+                    case ATTACK_TYPE.AIR_FINISHER: 
+                        manaCost = 50;
+                        if (this.mana < manaCost) {
+                            this.isAttacking = false;
+                            this.currentAttackType = null;
+                            console.log(`${this.name} Mana不足!`);
+                            return;
+                        }
+                        this.mana -= manaCost;
+                        this.attackBox.width = 150;
+                        damage = 40;
+                        duration = 500;
+                        knockbackX = 30;
+                        
+                        if (type === ATTACK_TYPE.AIR_FINISHER) {
+                            damage *= 1.5; 
+                            knockbackX *= 1.2;
+                        }
+                        break;
+                }
+                
+                if (type === ATTACK_TYPE.HEAVY && isCombo) {
+                    damage *= 1.5; 
+                    console.log(`${this.name} 地面連技成功! 傷害提升!`);
+                }
+                
+                this.attackBox.offset.x = this.facing === 'left' ? -this.attackBox.width + 10 : this.width - 10;
+
+                this.attackDamage = damage;
+                this.attackKnockbackX = knockbackX;
+                this.attackKnockbackY = knockbackY;
+                this.lastAttackTime = Date.now();
+
+                effects.push(new Effect({
+                    position: { 
+                        x: this.position.x + this.width / 2 + (this.facing === 'right' ? 80 : -80), 
+                        y: this.position.y + 50 
+                    }, 
+                    type: type, 
+                    color: this.color, 
+                    facing: this.facing,
+                    duration: type === ATTACK_TYPE.SPECIAL || type === ATTACK_TYPE.AIR_FINISHER ? 45 : 30
+                }));
+
+                setTimeout(() => {
+                    this.isAttacking = false;
+                    this.currentAttackType = null;
+                }, duration);
+            }
+
+            takeHit({ damage, knockbackX, knockbackY = 0 }) {
+                if (this.isInvulnerable) return;
+
+                this.health -= damage; 
+                
+                this.velocity.x = this.facing === 'right' ? -knockbackX / 2 : knockbackX / 2;
+                this.velocity.y = knockbackY > 0 ? -knockbackY : -knockbackX / 5;
+
+                effects.push(new Effect({
+                    position: { 
+                        x: this.position.x + this.width / 2, 
+                        y: this.position.y + 75 
+                    }, 
+                    type: ATTACK_TYPE.LIGHT, 
+                    color: 'white', 
+                    facing: this.facing,
+                    duration: 15
+                }));
+
+                if (this.health <= 0) {
+                    this.health = 0;
+                    this.dead = true;
+                }
+            }
+        }
+
+        // --- 遊戲物件實例化 ---
+        let player = new Fighter({
+            position: { x: 200, y: 0 },
+            velocity: { x: 0, y: 0 },
+            color: '#3b82f6', 
+            name: 'P1'
+        });
+
+        let enemy = new Fighter({
+            position: { x: 800, y: 0 },
+            velocity: { x: 0, y: 0 },
+            color: '#ef4444', 
+            name: 'P2',
+            isCPU: false 
+        });
+        
+        enemy.facing = 'left';
+
+        const keys = {
+            a: { pressed: false },
+            d: { pressed: false },
+            ArrowRight: { pressed: false },
+            ArrowLeft: { pressed: false }
+        };
+        
+        // --- 重置遊戲物件狀態 ---
+        function resetGameObjects() {
+            timer = 60;
+            gameEnded = false;
+            
+            player = new Fighter({
+                position: { x: 200, y: 0 },
+                velocity: { x: 0, y: 0 },
+                color: '#3b82f6', 
+                name: 'P1'
+            });
+
+            enemy = new Fighter({
+                position: { x: 800, y: 0 },
+                velocity: { x: 0, y: 0 },
+                color: '#ef4444', 
+                name: 'P2',
+                isCPU: false 
+            });
+            enemy.facing = 'left';
+            
+            // 清除 UI 顯示
+            document.querySelector('#playerHealth').style.width = '100%';
+            document.querySelector('#enemyHealth').style.width = '100%';
+            document.querySelector('#playerMana').style.width = '0%';
+            document.querySelector('#enemyMana').style.width = '0%';
+            document.querySelector('#timer').innerHTML = timer;
+            
+            effects = []; 
+        }
+        
+        // --- 碰撞檢測函數 ---
+        function rectangularCollision({ attacker, target }) {
+            return (
+                attacker.attackBox.position.x + attacker.attackBox.width >= target.position.x &&
+                attacker.attackBox.position.x <= target.position.x + target.width &&
+                attacker.attackBox.position.y + attacker.attackBox.height >= target.position.y &&
+                attacker.attackBox.position.y <= target.position.y + target.height
+            );
+        }
+
+        // --- 勝利判定與重啟 ---
+        function determineWinner({player, enemy}) {
+            if (gameEnded) return;
+            gameEnded = true;
+            if (timerId) clearTimeout(timerId);
+            
+            const messageElement = document.querySelector('#endGameMessage');
+            document.querySelector('#displayText').style.display = 'flex';
+            
+            if (player.health === enemy.health) {
+                messageElement.innerHTML = '平手';
+            } else if (player.health > enemy.health) {
+                messageElement.innerHTML = 'PLAYER 1 獲勝!';
+            } else if (player.health < enemy.health) {
+                messageElement.innerHTML = 'PLAYER 2 獲勝!';
+            }
+        }
+
+        function decreaseTimer() {
+            if (!gameRunning || gameEnded) return;
+
+            if (timer > 0) {
+                timerId = setTimeout(decreaseTimer, 1000);
+                timer--;
+                document.querySelector('#timer').innerHTML = timer;
+            }
+
+            if (timer === 0) {
+                determineWinner({player, enemy});
+            }
+        }
+        
+        // --- AI 邏輯控制 ---
+        function handleCpuInput() {
+            if (!enemy.isCPU || enemy.dead || enemy.isAttacking || enemy.isDodging || gameEnded) {
+                enemy.velocity.x = 0; // 靜止
+                return;
+            }
+
+            // 1. 設定反應延遲
+            let delayFrames = 30; // 預設普通
+            let dodgeChance = 0.2;
+            let specialChance = 0.05;
+
+            switch (enemy.cpuDifficulty) {
+                case 'easy':
+                    delayFrames = 90; // 慢速反應
+                    dodgeChance = 0.1;
+                    specialChance = 0.01;
+                    break;
+                case 'medium':
+                    delayFrames = 45; // 中速反應
+                    dodgeChance = 0.3;
+                    specialChance = 0.1;
+                    break;
+                case 'hard':
+                    delayFrames = 15; // 快速反應
+                    dodgeChance = 0.5;
+                    specialChance = 0.25;
+                    break;
+            }
+            
+            enemy.cpuActionDelay--;
+
+            if (enemy.cpuActionDelay > 0) return;
+            
+            // 隨機重設延遲
+            enemy.cpuActionDelay = delayFrames + Math.floor(Math.random() * delayFrames * 0.5); 
+
+            const distance = player.position.x - enemy.position.x;
+            const absoluteDistance = Math.abs(distance);
+            const isPlayerAirborne = player.position.y < (canvas.height - 50 - player.height) - 50;
+
+            // 2. AI 行動決策
+            
+            // a. 閃避 (Dodge) 判定 (如果 P1 距離很近且正在攻擊)
+            if (player.isAttacking && absoluteDistance < 100 && enemy.mana >= 10 && Math.random() < dodgeChance) {
+                enemy.dodge();
+                return;
+            }
+            
+            // b. 攻擊判定
+            if (absoluteDistance < 100) {
+                // 在攻擊範圍內
+                if (enemy.mana >= 50 && Math.random() < specialChance) {
+                    // 大招 (Special) 或空中終結技
+                    if (isPlayerAirborne) {
+                         enemy.attack(ATTACK_TYPE.AIR_FINISHER);
+                    } else {
+                         enemy.attack(ATTACK_TYPE.SPECIAL);
+                    }
+                } else if (Math.random() < 0.3 && enemy.velocity.y === 0) {
+                    // 30% 機會發動上勾拳 (Launcher)
+                    enemy.lastKey = distance > 0 ? 'ArrowRight' : 'ArrowLeft';
+                    enemy.attack(ATTACK_TYPE.LAUNCHER);
+                } else {
+                    // 輕重擊
+                    const attackType = (enemy.cpuDifficulty === 'easy' && Math.random() < 0.7) ? ATTACK_TYPE.LIGHT : ATTACK_TYPE.HEAVY;
+                    enemy.attack(attackType);
+                }
+                
+                // 攻擊後退
+                enemy.velocity.x = (distance > 0 ? -1 : 1) * 2;
+                return;
+            }
+
+            // c. 移動判定
+            if (absoluteDistance > 200) {
+                // 距離太遠，靠近玩家
+                if (distance > 0) {
+                    enemy.velocity.x = 5;
+                    enemy.facing = 'right';
+                } else {
+                    enemy.velocity.x = -5;
+                    enemy.facing = 'left';
+                }
+                
+                // 30% 機會跳躍 (除了簡單模式)
+                if (enemy.cpuDifficulty !== 'easy' && enemy.velocity.y === 0 && Math.random() < 0.3) {
+                    enemy.velocity.y = -15;
+                }
+            } else if (absoluteDistance > 100 && absoluteDistance <= 200) {
+                 // 保持中等距離 (稍微移動或靜止)
+                 enemy.velocity.x = (Math.random() < 0.5) ? 0 : (distance > 0 ? 2 : -2);
+                 enemy.facing = distance > 0 ? 'right' : 'left';
+            } else {
+                // 距離太近，後退一點
+                enemy.velocity.x = (distance > 0 ? -3 : 3);
+                enemy.facing = distance > 0 ? 'right' : 'left';
+            }
+
+        }
+
+
+        let animationFrameId;
+
+        // --- 遊戲主迴圈 (Game Loop) ---
+        function animate() {
+            animationFrameId = window.requestAnimationFrame(animate);
+            
+            if (!gameRunning) {
+                return; // 遊戲未開始時，不執行邏輯
+            }
+
+            c.fillStyle = 'black';
+            c.fillRect(0, 0, canvas.width, canvas.height);
+            
+            c.fillStyle = '#444';
+            c.fillRect(0, canvas.height - 50, canvas.width, 50);
+
+            player.update();
+            enemy.update();
+
+            // P1 速度控制
+            if (!player.isDodging) player.velocity.x = 0;
+            
+            // P2 速度控制 (根據模式)
+            if (!enemy.isCPU && !enemy.isDodging) {
+                enemy.velocity.x = 0;
+            }
+
+            // --- P1 移動與轉向 ---
+            if (!player.dead && !player.isDodging) {
+                if (keys.a.pressed && player.lastKey === 'a') {
+                    player.velocity.x = -5;
+                    player.facing = 'left'; 
+                } else if (keys.d.pressed && player.lastKey === 'd') {
+                    player.velocity.x = 5;
+                    player.facing = 'right'; 
+                }
+            }
+            
+            // --- P2 移動與轉向 (僅 P2 模式) ---
+            if (!enemy.isCPU && !enemy.dead && !enemy.isDodging) {
+                if (keys.ArrowLeft.pressed && enemy.lastKey === 'ArrowLeft') {
+                    enemy.velocity.x = -5;
+                    enemy.facing = 'left';
+                } else if (keys.ArrowRight.pressed && enemy.lastKey === 'ArrowRight') {
+                    enemy.velocity.x = 5;
+                    enemy.facing = 'right';
+                }
+            } else if (enemy.isCPU) {
+                 // 如果是電腦模式，調用 AI 邏輯
+                 handleCpuInput();
+            }
+
+            // --- UI 更新 ---
+            document.querySelector('#playerMana').style.width = (player.mana / player.maxMana) * 100 + '%';
+            document.querySelector('#enemyMana').style.width = (enemy.mana / enemy.maxMana) * 100 + '%';
+            document.querySelector('#playerHealth').style.width = player.health + '%';
+            document.querySelector('#enemyHealth').style.width = enemy.health + '%';
+
+            // --- 特效更新 ---
+            for (let i = effects.length - 1; i >= 0; i--) {
+                const effect = effects[i];
+                effect.update();
+                if (effect.life <= 0) {
+                    effects.splice(i, 1);
+                }
+            }
+
+            // --- 戰鬥判定邏輯 ---
+            
+            const isEnemyAirborne = enemy.position.y < (canvas.height - 50 - enemy.height) - 50;
+            const isPlayerAirborne = player.position.y < (canvas.height - 50 - player.height) - 50;
+
+            // 1. 檢測 P1 打 P2
+            if (
+                player.isAttacking &&
+                rectangularCollision({ attacker: player, target: enemy })
+            ) {
+                player.isAttacking = false; 
+                enemy.takeHit({ 
+                    damage: player.attackDamage, 
+                    knockbackX: player.attackKnockbackX,
+                    knockbackY: player.attackKnockbackY
+                });
+            }
+
+            // 2. 檢測 P2 打 P1
+            if (
+                enemy.isAttacking &&
+                rectangularCollision({ attacker: enemy, target: player })
+            ) {
+                enemy.isAttacking = false;
+                player.takeHit({ 
+                    damage: enemy.attackDamage, 
+                    knockbackX: enemy.attackKnockbackX,
+                    knockbackY: enemy.attackKnockbackY
+                });
+            }
+
+            // --- 結束遊戲判定 ---
+            if (enemy.health <= 0 || player.health <= 0) {
+                determineWinner({player, enemy});
+            }
+        }
+
+        // --- 事件監聽 (輸入控制) ---
+        window.addEventListener('keydown', (event) => {
+            if (!gameRunning || gameEnded) return;
+
+            const isPlayerComboAttempt = (Date.now() - player.lastAttackTime < player.comboWindow);
+            const isEnemyComboAttempt = (Date.now() - enemy.lastAttackTime < enemy.comboWindow);
+            
+            const isEnemyAirborne = enemy.position.y < (canvas.height - 50 - enemy.height) - 50;
+            const isPlayerAirborne = player.position.y < (canvas.height - 50 - player.height) - 50;
+
+
+            switch (event.key) {
+                // P1 移動
+                case 'd':
+                    keys.d.pressed = true;
+                    player.lastKey = 'd';
+                    break;
+                case 'a':
+                    keys.a.pressed = true;
+                    player.lastKey = 'a';
+                    break;
+                case 'w':
+                    if (player.velocity.y === 0) { 
+                         player.velocity.y = -15; 
+                    }
+                    break;
+                
+                // P1 攻擊/閃避
+                case ' ': // 輕擊 (Light)
+                    player.attack(ATTACK_TYPE.LIGHT);
+                    break;
+                case 'c': // 重擊 (Heavy / Launcher)
+                    if ((keys.d.pressed || keys.a.pressed) && player.velocity.y === 0) {
+                        player.attack(ATTACK_TYPE.LAUNCHER);
+                    } else {
+                        player.attack(ATTACK_TYPE.HEAVY, isPlayerComboAttempt); 
+                    }
+                    break;
+                case 'v': // 大招 (Special / Air Finisher)
+                    if (isEnemyAirborne) {
+                        player.attack(ATTACK_TYPE.AIR_FINISHER);
+                    } else {
+                        player.attack(ATTACK_TYPE.SPECIAL);
+                    }
+                    break;
+                case 'z': // 閃避 (Dodge)
+                    player.dodge();
+                    break;
+
+
+                // P2 移動 (僅 P1 vs P2 模式啟用)
+                case 'ArrowRight':
+                    if (!isCpuMode) { keys.ArrowRight.pressed = true; enemy.lastKey = 'ArrowRight'; }
+                    break;
+                case 'ArrowLeft':
+                    if (!isCpuMode) { keys.ArrowLeft.pressed = true; enemy.lastKey = 'ArrowLeft'; }
+                    break;
+                case 'ArrowUp':
+                    if (!isCpuMode && enemy.velocity.y === 0) { enemy.velocity.y = -15; }
+                    break;
+
+                // P2 攻擊/閃避 (僅 P1 vs P2 模式啟用)
+                case 'Enter': 
+                    if (!isCpuMode) { enemy.attack(ATTACK_TYPE.LIGHT); }
+                    break;
+                case 'k': 
+                    if (!isCpuMode) {
+                        if ((keys.ArrowRight.pressed || keys.ArrowLeft.pressed) && enemy.velocity.y === 0) {
+                            enemy.attack(ATTACK_TYPE.LAUNCHER);
+                        } else {
+                            enemy.attack(ATTACK_TYPE.HEAVY, isEnemyComboAttempt);
+                        }
+                    }
+                    break;
+                case 'l': 
+                    if (!isCpuMode) {
+                        if (isPlayerAirborne) {
+                            enemy.attack(ATTACK_TYPE.AIR_FINISHER);
+                        } else {
+                            enemy.attack(ATTACK_TYPE.SPECIAL);
+                        }
+                    }
+                    break;
+                case '.': 
+                    if (!isCpuMode) { enemy.dodge(); }
+                    break;
+            }
+        });
+
+        window.addEventListener('keyup', (event) => {
+            if (!gameRunning || gameEnded) return;
+
+            switch (event.key) {
+                case 'd':
+                    keys.d.pressed = false;
+                    break;
+                case 'a':
+                    keys.a.pressed = false;
+                    break;
+                case 'ArrowRight':
+                    keys.ArrowRight.pressed = false;
+                    break;
+                case 'ArrowLeft':
+                    keys.ArrowLeft.pressed = false;
+                    break;
+            }
+        });
+        
+        // 確保動畫迴圈在載入後開始，但遊戲在選單後啟動
+        window.onload = function () {
+            animate(); 
+            resetAndShowMenu(); // 載入時先顯示菜單
+        }
+
+    </script>
+</body>
+</html>
